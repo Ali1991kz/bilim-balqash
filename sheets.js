@@ -11,11 +11,23 @@ function saveSession(s){
 async function requestSheet(op,p={},key=sheetSession?.key,url=sheetUrl){
  if(!sheetRE.test(url))throw Error('url');
  if(op==='result')p={...p,items:p.items.map(({id,a})=>({id,a})),snap:undefined};
+ // Only retry reads and operations deduplicated by the server. Keep the
+ // original key and result ID even if the first response was lost.
+ const body=JSON.stringify({op,p,key});
+ try{return await sendSheet(op,body,url)}
+ catch(e){
+  const transient=['busy','server','network'].includes(e.message)||['TypeError','AbortError','SyntaxError'].includes(e.name);
+  if(!transient||!['load','ping','register','result'].includes(op)||!navigator.onLine)throw e;
+  await new Promise(resolve=>setTimeout(resolve,1000+Math.random()*800));
+  return sendSheet(op,body,url)
+ }
+}
+async function sendSheet(op,body,url){
  const ctrl=new AbortController(),timer=setTimeout(()=>ctrl.abort(),45000);
  try{
-  const res=await fetch(url,{method:'POST',credentials:'omit',redirect:'follow',referrerPolicy:'no-referrer',headers:{'Content-Type':'text/plain;charset=UTF-8'},body:JSON.stringify({op,p,key}),signal:ctrl.signal});
-  const r=await res.json();
+  const res=await fetch(url,{method:'POST',credentials:'omit',redirect:'follow',referrerPolicy:'no-referrer',headers:{'Content-Type':'text/plain;charset=UTF-8'},body,signal:ctrl.signal});
   if(!res.ok)throw Error('network');
+  const r=await res.json();
   if(op==='ping'){if(r.app!=='BILIM-BALQASH'||!r.ready||r.version!==1)throw Error('setup');return true}
   if(!r.ok)throw Error(r.error||'server');
   return r.data||r
