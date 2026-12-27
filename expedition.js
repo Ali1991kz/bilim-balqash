@@ -49,7 +49,7 @@ function tripHome(){
  let cards=TRIPS.map((place,j)=>{
  let count=arr(3).filter(s=>tripOK(3*j+s)).length;
  return `<article class="panel station s${j%3}"><div class="spread"><span class="pill">${j+1}-аялдама</span><b class="accent">${count===3?icon('circle-check')+' ':''}${count}/3</b></div><h2>${place.name}</h2><p>${place.target}</p>${group(place.steps.map((_,s)=>{let id=3*j+s,x=latestTrip(id),draft=tripDrafts()[id];return go(icon(expSymbols[s])+expNames[s]+(draft?tag('Жалғастыр','y'):x?tag(x.p===100?'Өттің':'Қайтала',x.p===100?'g':'y'):'')+icon('chevron-right','right'),'mission/'+id,'','row tripRow')}).join(''),'stack')}</article>`}).join('');
- return head('Балқаш экспедициясы','Әр аялдамада бір оқиғаны оқып, есеп шығарып, зерттеу жүргізесің. Жағдаяттар мен өлшемдер оқу үшін құрастырылған.')+lead+part('Саяхат бағыты',go('Менің жұмыстарым','stats','trophy'))+group(cards,'grid')+sp+summaryTrip(state.logs,true)
+ return head('Балқаш экспедициясы','Әр аялдамада бір оқиғаны оқып, есеп шығарып, зерттеу жүргізесің. Жағдаяттар мен өлшемдер оқу үшін құрастырылған.')+lead+tripMap()+part('Саяхат бағыты',go('Менің жұмыстарым','stats','trophy'))+group(cards,'grid')+sp+summaryTrip(state.logs,true)
 }
 function evidenceBox(t){
  return panel(`<div class="flex">${tag((t.j+1)+'-аялдама')+tag(fields[t.s],'g')}</div>${sp}<h2>${t.place.name}</h2><p class="story">${t.place.story}</p>${group(t.place.facts.map(([k,v])=>group(`<span>${k}</span><b>${v}</b>`,'spread fact')).join(''),'stack dataBlock')}`,'readingProof')
@@ -83,7 +83,7 @@ function tripCommit(id,phase){
  let t=stops[id],ds=tripDrafts(),d=ds[id];if(!d||Number(d.a!=null)!==phase||d.selected==null)return;
  if(!phase){d.a=d.selected;delete d.selected;persist();render();$('.proofTask').scrollIntoView({block:'nearest'});return}
  let items=t.items.map((q,i)=>{let a=i?d.selected:d.a;return {id:q.id,a,ok:a===q.k,s:t.s,t:t.place.name+' · '+(i?'Дәлел':'Жауап')}});
- let log={id:uid(),name:'Экспедиция · '+t.place.name+' · '+expNames[t.s],assignment:d.assign||null,day:day(),at:Date.now(),used:Math.max(0,Math.floor((Date.now()-d.at)/1000)),items,mode:'check',snap:[],p:items.filter(q=>q.ok).length*50};
+ let log={edition:2,id:uid(),name:'Экспедиция · '+t.place.name+' · '+expNames[t.s],assignment:d.assign||null,day:day(),at:Date.now(),used:Math.max(0,Math.floor((Date.now()-d.at)/1000)),items,mode:'check',snap:[],p:items.filter(q=>q.ok).length*50};
  delete ds[id];state.logs.unshift(log);persist(log);ding(log.p===100);goTo('result/0')
 }
 function tripResult(r){
@@ -91,7 +91,7 @@ function tripResult(r){
  return `<div class="feedback ${a.ok?'good':'bad'}"><b>${icon(a.ok?'circle-check':'circle-x')} ${i?'Дәлел':'Жауап'} · ${a.ok?'дұрыс':'қайта қара'}</b><div>${q.q}</div><div>Сенің таңдауың — ${q.a[a.a]}</div>${a.ok?'':'<b>Дұрысы — '+q.a[q.k]+'</b>'}</div>`}).join('');
  let alt=stops.find(x=>x.id!==id&&x.s===t.s&&!latestTrip(x.id))||stops.find(x=>x.id!==id&&x.s===t.s&&!tripOK(x.id))||stops[(id+3)%18];
  let help=['Шартты қайта оқып, шешімге қажет деректі ізде.','Дұрыс дәлелді таңдадың. Енді сол дәлел қай жауапқа әкелетінін тексер.','Жауабың дұрыс! Таңдаған дәлелің оны неге растамайтынын талдап көр.','Жарайсың! Шешіміңді енді өз сөзіңмен айтып көр.'][code];
- return go('Саяхат бағыты','expedition','arrow-left','text back')+`<div class="spread"><h1>${statusText[code]}</h1>${tag((r.p/50)+' / 2 қадам',code===3?'g':'y')}</div><p>${help}</p>`+sp+
+ return go('Саяхат бағыты','expedition','arrow-left','text back')+`<div class="spread"><h1>${statusText[code]}</h1>${tag((r.p/50)+' / 2 қадам',code===3?'g':'y')}</div><p>${help}</p><small>Әр қадамды алғаш дұрыс орындау 10 XP береді. Тапсырманы меңгеру үшін екі жауап та дұрыс болуы керек.</small>`+sp+
  group(evidenceBox(t)+group(pair+panel('<h3>Білімбекпен бірге талда</h3><p>'+t.explain+'</p><b>'+ (code===3?expHints[t.s]:t.tip)+'</b>')),'two proofPair')+sp+
  group((code!==3?btn('Қайта орындау',task>=0?'openTripTask('+task+')':"goTo('mission/"+id+"')",'rotate-ccw','btn'):'')+go(code!==3?'Ұқсас тапсырма':'Келесі тапсырма','mission/'+(code!==3?alt.id:((id+1)%18)),'arrow-right','btn primary')+go('Картаға оралу','expedition','route','text'),'flex noprint')
 }

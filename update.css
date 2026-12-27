@@ -1,0 +1,51 @@
+.learnPath,.learnPath>div,.think,.lakeMap{display:flex;align-items:center;gap:14px}
+.learnPath,.think,.lakeMap{border-radius:20px;padding:18px 22px;background:#e8f7f5;border:1px solid #bde6e1;margin:16px 0;justify-content:space-between;flex-wrap:wrap}
+.learnPath .square{flex-shrink:0;background:white;color:#00766a}
+.learnPath small,.lakeMap small,.think small{color:#315967}
+.learnPath h3{color:#07565d;margin:0}
+.think,.lakeMap{align-items:stretch;flex-direction:column;background:#eff6ff;border-color:#d9e7ff}
+.lakeMap{background:linear-gradient(140deg,#e1f8e8,#fcf5d4);border:1px solid #cce7d8;padding-bottom:0;overflow:hidden}
+.lakeArt{position:relative;min-height:190px;margin:0 -22px}
+.lakeArt svg{position:absolute;inset:0;width:100%;height:100%}
+.lakeArt button{position:absolute;transform:translate(-50%,-50%);border-radius:50%;width:46px;height:46px;color:white;background:#075790;border:3px solid white;box-shadow:0 4px 8px #00457730;font-weight:900}
+.lakeArt button:hover{background:#006754}
+.sentence{display:block;text-align:left;line-height:1.55;padding:8px;border-radius:9px;border:2px solid transparent;margin:3px 0;width:100%;font-weight:500}
+.sentence:hover,.sentence[aria-pressed=true]{background:#fff3ba;color:#4b3800;border-color:#d3951f}
+.navgrid .navq{min-height:44px;min-width:44px;height:auto;width:auto;gap:2px;display:inline-flex;justify-content:center;align-items:center}
+.navq small{color:inherit}
+.quiz h2,details summary,main h3{white-space:pre-line;overflow-wrap:anywhere}
+form label,form .grid,.stack>*,.flex>*,.panel,.learnPath>div{min-width:0}
+.agree{display:flex;align-items:flex-start;gap:10px;font-size:.96rem;line-height:1.4}
+.agree input{width:22px;height:22px;flex:none}
+header .icon{min-width:44px;min-height:44px}
+dialog form.stack>button[type=submit]{position:sticky;bottom:0;z-index:3;box-shadow:0 4px 0 white,0 -6px 10px #ffffffca}
+dialog form{scroll-padding-bottom:64px}
+dialog input,dialog select{scroll-margin-bottom:76px}
+:focus-visible{outline:3px solid #ad5800;outline-offset:3px}
+.panel .tripIntro{flex:1 1 250px}
+@media(max-width:600px){
+.panel .tripIntro{flex:1 0 100%}
+.planCard .btn{width:100%}
+.learnPath,.think{padding:15px}
+.learnPath>.btn{width:100%}
+.learnPath .square{width:40px;height:40px}
+.learnPath>div>div{min-width:0}
+.grid .panel .spread{flex-wrap:wrap}
+nav.wrap{gap:4px}
+nav.wrap>.row{gap:3px}
+header .registerNow{font-size:.85rem;padding:7px;min-width:0}
+header .brand{font-size:12px;gap:4px}
+header .brand img{width:29px;height:auto}
+header .guest .avatar{width:32px;height:32px}
+header .guest{padding:3px}
+.quiz .panel{padding:14px}
+.quiz h2{font-size:1.04rem}
+.think .tab{white-space:normal}
+}
+@media(max-width:380px){
+header .registerNow .ico{display:none}
+header .brand div{font-size:10px}
+header .registerNow{font-size:.76rem}
+header .guest>div:not(.avatar){display:none}
+}
+@media print{.noprint,.learnPath,.myKey,.lakeMap,.think,dialog,header,footer,.noprint *{display:none!important} .scroll{overflow:visible} .scroll table{width:100%;min-width:0;table-layout:fixed} th,td{font-size:8pt;white-space:normal;overflow-wrap:anywhere;padding:5px} .panel{break-inside:auto}tr{break-inside:avoid}}

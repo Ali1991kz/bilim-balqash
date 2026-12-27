@@ -18,8 +18,10 @@ async function requestSheet(op,p={},key=sheetSession?.key,url=sheetUrl){
  catch(e){
   const transient=['busy','server','network'].includes(e.message)||['TypeError','AbortError','SyntaxError'].includes(e.name);
   if(!transient||!['load','ping','register','result'].includes(op)||!navigator.onLine)throw e;
-  await new Promise(resolve=>setTimeout(resolve,1000+Math.random()*800));
-  return sendSheet(op,body,url)
+  for(let n=0;n<(op==='result'?3:1);n++){
+   await new Promise(resolve=>setTimeout(resolve,(750+Math.random()*1500)*2**n));
+   try{return await sendSheet(op,body,url)}catch(err){if(!['busy','server','network'].includes(err.message)&&!['TypeError','AbortError','SyntaxError'].includes(err.name)||!navigator.onLine||n===2||op!=='result')throw err}
+  }
  }
 }
 async function sendSheet(op,body,url){
@@ -34,28 +36,28 @@ async function sendSheet(op,body,url){
  }finally{clearTimeout(timer)}
 }
 function applySheet(response){
- db={...fresh(),...response};me={...db.me,name:sheetSession?.name||db.me.name};onlineUser=true
+ db={...fresh(),...response};if(response.schools)write('directory',response.schools.map(({id,name})=>({id,name})));me={...db.me,name:sheetSession?.name||db.me.name};onlineUser=true
 }
 async function refreshSheet(){
  const current=sheetSession;
- if(!current){db=fresh();db.schools=includeDistrictSchools([]);me=guest;onlineUser=false}
+ if(!current){db=fresh();db.schools=includeDistrictSchools(read('directory',[]));me=guest;onlineUser=false}
  else{const data=await requestSheet('load');if(current!==sheetSession)return;applySheet(data)}
  loadState()
 }
 function sheetLogin(role='student',signup=true){
- if(role==='admin')signup=false;
+ if(role==='admin')signup=false;if(signup)refreshSchools();
  const intro=signup?'Аты-жөнің осы бетте ғана көрінеді. Google кестесіне жеке белгің, мектеп, сынып және нәтижелер жазылады.':'Тіркелгенде сақтаған жеке кодыңызды енгізіңіз. Сынып коды бұл жерге жарамайды.';
  const fields=signup?enrollFields(role):input('key','Жеке кіру коды','','password','required autocomplete="off" maxlength="64" placeholder="32 таңбалы код"');
- modal(signup?'Тіркелу':'Жеке кодпен кіру',group(btn(signup?'Жеке кодым бар · Кіру':'Жаңа профиль ашу',`sheetLogin('${role==='admin'?'student':role}',${!signup})`,'user-round','text'))+sp+form(fields+'<small>'+intro+'</small>',signup?'registerSheet':'enterSheet',signup?'Тіркелу':'Кіру'))
+ modal(signup?'Тіркелу':'Жеке кодпен кіру',group(btn(signup?'Жеке кодым бар · Кіру':'Жаңа профиль ашу',`sheetLogin('${role==='admin'?'student':role}',${!signup})`,'user-round','text'))+sp+form(fields+'<small>'+intro+'</small>'+(signup?permissionBox():lostKeyInfo()),signup?'registerSheet':'enterSheet',signup?'Тіркелу':'Кіру'))
 }
 function registerSheet(p){
  if(waiting)return;
- const data=checkRegistration(p);if(!data||!['student','teacher'].includes(data.role))return;
+ const data=checkRegistration(p);if(!data||!['student','teacher'].includes(data.role))return;if(!p.permission)return note('Тіркелу шарттарымен танысыңыз.');
  const key=Array.from(crypto.getRandomValues(new Uint8Array(16)),v=>v.toString(16).padStart(2,'0')).join('');
  const {name,...profile}=data;
  const finish=()=>enterSheet({key,name,profile});
  modal('Жеке кіру коды',`<p>Кодты жеке сақтап ал. Оны басқа адамға берме. Басқа құрылғыда осы кодпен кіресің.</p>
- <div class="myKey">${key}</div>`+sp+group(btn('Кодты көшіру','copySheetKey()','copy','btn')+'<button type="button" class="btn primary">Сақтадым · Тіркелуді аяқтау</button>')+'<small class="localHint">Кодты жоғалтсаң, осы профильді өз бетіңше қалпына келтіре алмайсың.</small>');
+ <div class="myKey">${key}</div>`+sp+group(btn('Кодты көшіру','copySheetKey()','copy','btn')+'<button type="button" class="btn primary">Сақтадым · Тіркелуді аяқтау</button>')+'<small class="localHint">Код жоғалса, мектеп арқылы әдіскерге хабарлас. Аты-жөнің осы қойынды жабылғанға дейін ғана көрінеді.</small>');
  dlg.querySelector('.primary').onclick=finish
 }
 async function copySheetKey(){
@@ -79,7 +81,7 @@ async function enterSheet({key,name='',profile}){
 }
 function sheetIdentity(){
  if(!sheetMode||!onlineUser)return '';
- return sp+panel('<h3>'+esc(db.me.name)+'</h3><p>'+(me.role==='pending'?'Әдіскерге осы белгіні хабарлаңыз. Мақұлдағаннан кейін «Жаңарту» батырмасын басыңыз.':me.role==='student'?'Мұғалімге осы белгіңді айт. Жеке кіру кодыңды көрсетпе.':'Google Sheets')+'</p>'+syncLabel()+(me.role!=='admin'?sp+btn('Аты-жөнін енгізу немесе түзету','changeDisplayName()','pen-line','btn small'):'')+ (me.role==='student'&&!me.class_id?sp+btn('Мектеп пен әріпті түзету','correctSchool()','pen-line','btn small'):''))
+ return sp+panel('<h3>'+esc(db.me.name)+'</h3><p>'+(me.role==='pending'?'Әдіскерге осы белгіні хабарлаңыз. Мақұлдағаннан кейін «Жаңарту» батырмасын басыңыз.':me.role==='student'?'Мұғалімге осы белгіңді айт. Жеке кіру кодыңды көрсетпе.':'Google Sheets')+'</p>'+syncLabel()+sp+btn('Кабинетті құлыптау','lockProfile()','lock','btn small')+btn('Деректер тәртібі',"goTo('privacy')",'','text')+(me.role!=='admin'?sp+btn('Аты-жөнін енгізу немесе түзету','changeDisplayName()','pen-line','btn small'):'')+ (me.role==='student'&&!me.class_id?sp+btn('Мектеп пен әріпті түзету','correctSchool()','pen-line','btn small'):''))
 }
 function correctSchool(){modal('Мектеп пен сынып',form(classFields(me.letter)+schoolChooser(me.school_id),'fixSchool'))}
 function fixSchool(p){change('profile',{school_id:p.school,letter:p.letter})}
