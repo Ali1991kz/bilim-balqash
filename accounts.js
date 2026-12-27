@@ -11,7 +11,13 @@ function localDB(){
  me=db.users.find(u=>u.id===read('as','guest'))||guest;
 }
 function loadState(){
+ installCourse();
+ if(!mayLearn()){bank=[];run=null;state={logs:[],avatar:''};return}
  bank=BANK.concat(db.custom.filter(q=>q.publish||me.role==='admin').map(q=>({...q,p:q.p||'',pic:''})));
+ if(isStaff()){
+  if(state?.previewId!==me.id){state={previewId:me.id,logs:[],avatar:''};run=null}
+  return
+ }
  state=read('state'+me.id,{logs:[],avatar:''});
  if(onlineUser){
  let logs=[...state.logs,...db.logs.filter(r=>r.owner===me.id)];
@@ -35,14 +41,15 @@ async function init(){
  try{if(remote&&!sheetMode)client=supabase.createClient(CONFIG.url,CONFIG.publishableKey);await refreshData();route();if(onlineUser)flush()}
  catch(e){if(sheetMode&&sheetSession)return reconnectScreen();db=fresh();if(sheetMode)db.schools=includeDistrictSchools([]);me=guest;onlineUser=false;loadState();route();note('Серверге қосылмады. Қонақ режимі ашылды. Баптауларды тексеріңіз.')}
 }
-async function reloadData(){try{await refreshData();render();note('Деректер жаңарды');if(onlineUser)flush()}catch{note('Жаңарту мүмкін болмады. Байланысты тексеріңіз.')}}
+async function reloadData(){try{await refreshData();render();note('Деректер жаңарды');if(onlineUser)flush()}catch(e){if(e.message==='auth')return lockProfile();note('Жаңарту мүмкін болмады. Байланысты тексеріңіз.')}}
 function persist(log){
+ if(!isMember()||!mayLearn())return;
  write('state'+me.id,state);
  if(log&&onlineUser){let k='out'+me.id;write(k,[...read(k,[]),log]);flush()}
  if(!remote&&me.id!=='guest'&&log)db.logs.unshift({...log,owner:me.id})
 }
 async function flush(){
- if(!onlineUser||pendingUpload)return;pendingUpload=true;let id=me.id,k='out'+id;
+ if(!mayLearn()||!isMember()||pendingUpload)return;pendingUpload=true;let id=me.id,k='out'+id;
  try{while(me.id===id&&read(k,[]).length){const log=read(k,[])[0];if(log.mode==='test'&&log.items.length>20&&Date.now()-log.at<10000){await new Promise(r=>setTimeout(r,Math.random()*6500));if(me.id!==id)break}await api('result',{...log,owner:id});if(!write(k,read(k,[]).filter(x=>x.id!==log.id)))break}}
  catch{note('Нәтиже құрылғыда сақталды. Интернет қосылғанда қайта жіберіледі.')}finally{pendingUpload=false;if(sheetMode&&$('#syncInfo'))$('#syncInfo').textContent=syncCaption()}
 }
@@ -67,7 +74,7 @@ async function change(op,p,msg='Сақталды'){
  try{if(remote)await api(op,p);else localAction(op,p);await refreshData();
  if(op==='class')activeClass=db.classes.find(c=>c.teacher===me.id&&c.school===p.school&&c.name===p.name)?.id||'';
  closeDlg();render();note(msg)}
- catch(e){note(op==='join'?'Сынып коды табылмады немесе оқушы сыныпқа тіркелген.':'Сақтау мүмкін болмады. Мәліметті және рұқсатты тексеріңіз.')}finally{waiting=false}
+ catch(e){note(op==='join'?(e.message==='join'?'Код, мектеп немесе сынып әрпі сәйкес келмейді. Мұғалімнен нақтыла.':'Қосылу расталмады. Интернетті тексеріп, «Жаңарту» батырмасын бас.'):'Сақтау мүмкін болмады. Мәліметті және рұқсатты тексеріңіз.')}finally{waiting=false}
 }
 function form(body,act,title='Сақтау'){return `<form class="stack" onsubmit="event.preventDefault();${esc(act)}(Object.fromEntries(new FormData(this)))">${body}<button class="btn primary" type="submit">${title}</button></form>`}
 function input(n,t,v='',type='text',extra='required maxlength="60"'){return `<label>${t}<input type="${type}" name="${n}" value="${esc(v)}" ${extra}></label>`}
@@ -167,12 +174,13 @@ async function authAction(p,reg){
 }
 async function logout(){
  if(!remote)return switchUser(-1);if(run&&!confirm('Аяқталмаған жұмыс бұл құрылғыдан өшеді. Шығасыз ба?'))return;
- if(read('out'+me.id,[]).length){if(sheetMode)return lockProfile();await flush();if(read('out'+me.id,[]).length)return note('Сақталмаған нәтижелер бар. Интернетті қосып, қайта көріңіз.')}
- try{let id=me.id;if(sheetMode){saveSession(null);exportRows=[];exportDetail=[];expSheet=[]}else{const {error}=await client.auth.signOut({scope:'local'});if(error)throw error}localStorage.removeItem('bilim4.state'+id);localStorage.removeItem('bilim4.reflect'+id);localStorage.removeItem('bilim4.run'+id);resetFilters();await refreshData();goTo('home')}catch{note('Шығу сәтсіз болды. Байланысты тексеріңіз.')}
+ if(isMember()&&read('out'+me.id,[]).length){if(sheetMode)return lockProfile();await flush();if(read('out'+me.id,[]).length)return note('Сақталмаған нәтижелер бар. Интернетті қосып, қайта көріңіз.')}
+ try{let id=me.id;if(sheetMode){saveSession(null);closeDlg();dlg.replaceChildren();exportRows=[];exportDetail=[];expSheet=[]}else{const {error}=await client.auth.signOut({scope:'local'});if(error)throw error}localStorage.removeItem('bilim4.state'+id);localStorage.removeItem('bilim4.reflect'+id);localStorage.removeItem('bilim4.run'+id);resetFilters();await refreshData();goTo('home')}catch{note('Шығу сәтсіз болды. Байланысты тексеріңіз.')}
 }
 function resetFilters(){reportFilter={};activeClass='';filterSchool='';selectedStudent=''}
 function join(p){
- const code=p.code.trim().toUpperCase();
+ const code=p.code.replace(/[\s-]/g,'').toUpperCase();
+ if(sheetMode&&!/^B[0-9A-F]{10}$/.test(code))return note('Сынып коды B әрпінен басталады және 11 таңбадан тұрады.');
  if(!remote){
   let c=db.classes.find(x=>x.code===code);
   if(c&&((me.school_id&&me.school_id!==c.school)||(me.letter&&me.letter!==classSuffix(c.name))))return note('Код басқа мектепке немесе сыныпқа тиесілі. Профиль мен кодты тексеріңіз.');
@@ -181,9 +189,9 @@ function join(p){
 }
 function setAvatar(i){state.avatar=['🦊','🐼','🐯','🐧','🦉','🐳',''][i];persist();render()}
 function profile(){
+ if(!mayLearn())return accessPanel();
  let c=db.classes.find(c=>c.id===me.class_id),tasks=db.tasks.filter(t=>t.class_id===me.class_id&&(!t.student||t.student===me.id));
- return head('Менің кабинетім',remote?'Ортақ жүйе · '+roleNames[me.role]:'Жергілікті режим · Деректер осы браузерде сақталады.')+resume()+panel(group(`<h2>${state.avatar||'👋'} ${esc(me.name)}</h2>`+group((me.role!=='guest'&&!remote?btn('Профильді өңдеу','editLocal()','pen-line','btn small'):'')+ (me.role!=='guest'?btn('Шығу','logout()','log-out','btn small'):'')+(!remote||me.role==='guest'?btn(sheetMode?'Тіркелу / Кіру':remote?'Кіру':me.role==='guest'?'Тіркелу':'Профиль ауыстыру','login()','log-in','btn primary small'):btn('Жаңарту','reloadData()','refresh-cw','btn small')),'flex'),'spread')+line+group(['🦊','🐼','🐯','🐧','🦉','🐳','×'].map((v,i)=>btn(v,'setAvatar('+i+')','','avatar')).join(''),'flex')+sp+`<p>${me.role==='guest'?'Қонақтың нәтижелері осы құрылғыда бөлек сақталады.':localLabels(me)}</p>`+go('Жетістіктерім','stats','trophy','btn'))+sheetIdentity()+sp+
- (me.role==='student'?(c?panel('<p>'+sinceJoin(me)+'</p><h2>'+esc(schoolName(c.school))+' · '+esc(c.name)+'</h2>'+group(tasks.map(t=>btn(esc(t.name)+(taskLabel(t)),`openTask(${db.tasks.indexOf(t)})`,'clipboard-list','btn')).join('')||'<p>Мұғалім тапсырма бергенде осы жерден көресің.</p>')):panel('<h3>Мұғалімнің тапсырмалары</h3><p>Жаттығуды бірден бастай аласың. Мұғалім берген тапсырмаларды алу үшін сынып кодын енгіз.</p>'+form(input('code','Мұғалім берген сынып коды'),'join','Сыныпқа қосылу'))):'')+sp+advice()+sp+group(infoBtn('school','Мұғалім кабинеті',"goTo('staff')")+infoBtn('chart-column','Әдіскер кабинеті',"goTo('admin')"),'two')
+ return head('Менің кабинетім',remote?'Ортақ жүйе · '+roleNames[me.role]:'Жергілікті режим · Деректер осы браузерде сақталады.')+(isMember()?panel(group('<b>'+esc(schoolName(c.school))+' · '+esc(c.name)+' · Сыныпқа қосылдың</b>'+go('Жаттығуды бастау','learn','play','btn primary'),'spread'),'s2')+sp:'')+resume()+panel(group(`<h2>${state.avatar||'👋'} ${esc(me.name)}</h2>`+group((me.role!=='guest'&&!remote?btn('Профильді өңдеу','editLocal()','pen-line','btn small'):'')+ (me.role!=='guest'?btn('Шығу','logout()','log-out','btn small'):'')+(!remote||me.role==='guest'?btn(sheetMode?'Тіркелу / Кіру':remote?'Кіру':me.role==='guest'?'Тіркелу':'Профиль ауыстыру','login()','log-in','btn primary small'):btn('Жаңарту','reloadData()','refresh-cw','btn small')),'flex'),'spread')+line+group(['🦊','🐼','🐯','🐧','🦉','🐳','×'].map((v,i)=>btn(v,'setAvatar('+i+')','','avatar')).join(''),'flex')+sp+`<p>${me.role==='guest'?'Тапсырмаларды ашу үшін сыныбыңа қосыл.':localLabels(me)}</p>`+go('Жетістіктерім','stats','trophy','btn'))+sheetIdentity()+sp+
+ (me.role==='student'?(c?panel('<p>'+sinceJoin(me)+'</p><h2>'+esc(schoolName(c.school))+' · '+esc(c.name)+'</h2>'+group(tasks.map(t=>btn(esc(t.name)+(taskLabel(t)),`openTask(${db.tasks.indexOf(t)})`,'clipboard-list','btn')).join('')||'<p>Мұғалім тапсырма бергенде осы жерден көресің.</p>')):panel('<h3>Мұғалімнің тапсырмалары</h3><p>Мұғалім берген тапсырмаларды алу үшін сынып кодын енгіз.</p>'+form(input('code','Мұғалім берген сынып коды'),'join','Сыныпқа қосылу'))):'')+sp+advice()+sp+group(infoBtn('school','Мұғалім кабинеті',"goTo('staff')")+infoBtn('chart-column','Әдіскер кабинеті',"goTo('admin')"),'two')
 }
-function openTask(i){let t=db.tasks[i];if(t.ids[0]<0)return openTripTask(i);start(t.name,t.ids,t.mode,t.id,false,t.config||db.config)}
-
+function openTask(i){if(!isMember()||!mayLearn())return goTo('profile');let t=db.tasks[i];if(t.ids[0]<0)return openTripTask(i);start(t.name,t.ids,t.mode,t.id,false,t.config||db.config)}

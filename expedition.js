@@ -1,7 +1,8 @@
 'use strict';
 // Each mission consists of two separately scored decisions. Negative keys keep them
 // apart from the original question bank and teacher-created positive identifiers.
-const stops=TRIPS.flatMap((place,j)=>place.steps.map((step,s)=>({...step,s,j,place,id:3*j+s})));
+let stops=[];
+function rebuildStops(){stops=TRIPS.flatMap((place,j)=>place.steps.map((step,s)=>({...step,s,j,place,id:3*j+s})));}
 const isTrip=r=>r?.items?.length===2&&r.items[0].id<0&&r.items[0].id>=-36&&r.items[0].id%2!==0&&r.items[1].id===r.items[0].id-1;
 const stopId=r=>(-r.items[0].id-1)/2;
 const statusText=['Екі қадамды да қайтала','Дәлел дұрыс, жауапты тексер','Жауап дұрыс, дәлелді тексер','Жауап та, дәлел де дұрыс'];

@@ -54,7 +54,7 @@ function insights(logs,admin){
  return part(admin?'Ауданның дағды картасы':'Сыныптың қате картасы')+panel('<p>'+(admin?'Кемінде 5 оқушы жауап берген дағдылар. Сынып бойынша жеке деректер мұнда көрсетілмейді.':'Бір дағдыдан екі бөлек жұмыста қате жіберген оқушыға қайта түсіндіру ұсынылады.')+'</p>'+(rows.length?table(['Дағды','Қатысушы','Жауап дәлдігі','Жиі қате жауап','Қайта түсіндіру'],rows):'<small>Талдауға жеткілікті жауап жоқ.</small>')+(tips?line+'<h3>Шағын сабаққа ұсыныс</h3>'+tips:'')) 
 }
 function reviewPanel(admin){
- if(!sheetMode||db.release!==2)return '';
+ if(!sheetMode||!(db.release>=3))return '';
  if(admin)return '<div class="noprint">'+part('Әдіскер құралдары')+group(btn('Кодты қайта беру','resetCodeForm()','lock','btn')+btn('ЖИ көмекшісі','assistantForm()','brain','btn primary'),'flex')+'</div>';
  return '<div class="noprint">'+part('Тәуелсіз сараптама')+panel(group(btn('ЖИ көмекшісі','assistantForm()','brain','btn')+db.drafts.map((q,i)=>q.voted?tag('№'+q.id+' · Пікір берілді','g'):btn('№'+q.id+' · '+esc(q.t),'reviewDraft('+i+')','clipboard-list','btn')).join(''),'flex'))+'</div>'
 }
@@ -107,4 +107,3 @@ function buildDraft(p){
 async function copyPrompt(){try{await navigator.clipboard.writeText($('#aiPrompt').value);note('Сұрау көшірілді.')}catch{$('#aiPrompt').select();note('Белгіленген мәтінді көшіріңіз.')}}
 async function copyExercise(){let q=suggested;$('#aiPrompt').value=[q.p,q.q,...q.a,q.why].join('\n');await copyPrompt()}
 function editSuggestion(){customForm();for(let [k,v] of Object.entries(suggested)){if(k==='a')v.forEach((a,i)=>dlg.querySelector('[name=a'+i+']').value=a);else dlg.querySelector('[name='+k+']').value=v}}
-

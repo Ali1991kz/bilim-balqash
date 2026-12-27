@@ -30,8 +30,9 @@ async function sendSheet(op,body,url){
   const res=await fetch(url,{method:'POST',credentials:'omit',redirect:'follow',referrerPolicy:'no-referrer',headers:{'Content-Type':'text/plain;charset=UTF-8'},body,signal:ctrl.signal});
   if(!res.ok)throw Error('network');
   const r=await res.json();
-  if(op==='ping'){if(r.app!=='BILIM-BALQASH'||!r.ready||r.version!==1)throw Error('setup');return true}
+  if(op==='ping'){if(r.app!=='BILIM-BALQASH'||!r.ready||r.version!==1||!(r.release>=3))throw Error('setup');return true}
   if(!r.ok)throw Error(r.error||'server');
+  if(op==='load'&&!JSON.parse(body).p.before&&!(r.data?.release>=3))throw Error('setup');
   return r.data||r
  }finally{clearTimeout(timer)}
 }
@@ -46,7 +47,7 @@ async function refreshSheet(){
 }
 function sheetLogin(role='student',signup=true){
  if(role==='admin')signup=false;if(signup)refreshSchools();
- const intro=signup?'Аты-жөнің осы бетте ғана көрінеді. Google кестесіне жеке белгің, мектеп, сынып және нәтижелер жазылады.':'Тіркелгенде сақтаған жеке кодыңызды енгізіңіз. Сынып коды бұл жерге жарамайды.';
+ const intro=signup?'Оқушы тіркелген соң мұғалім берген сынып кодын енгізеді. Аты-жөнің осы бетте ғана көрінеді. Google кестесіне жеке белгің, мектеп, сынып және нәтижелер жазылады.':'Тіркелгенде сақтаған жеке кодыңызды енгізіңіз. Сынып коды бұл жерге жарамайды.';
  const fields=signup?enrollFields(role):input('key','Жеке кіру коды','','password','required autocomplete="off" maxlength="64" placeholder="32 таңбалы код"');
  modal(signup?'Тіркелу':'Жеке кодпен кіру',group(btn(signup?'Жеке кодым бар · Кіру':'Жаңа профиль ашу',`sheetLogin('${role==='admin'?'student':role}',${!signup})`,'user-round','text'))+sp+form(fields+'<small>'+intro+'</small>'+(signup?permissionBox():lostKeyInfo()),signup?'registerSheet':'enterSheet',signup?'Тіркелу':'Кіру'))
 }
@@ -56,7 +57,7 @@ function registerSheet(p){
  const key=Array.from(crypto.getRandomValues(new Uint8Array(16)),v=>v.toString(16).padStart(2,'0')).join('');
  const {name,...profile}=data;
  const finish=()=>enterSheet({key,name,profile});
- modal('Жеке кіру коды',`<p>Кодты жеке сақтап ал. Оны басқа адамға берме. Басқа құрылғыда осы кодпен кіресің.</p>
+ modal('Жеке кіру коды',`<p>Кодты жеке сақтап ал. Оны басқа адамға берме. Келесі жолы осы кодпен кіресің. Бұл код сыныпқа қосылуға арналмаған.</p>
  <div class="myKey">${key}</div>`+sp+group(btn('Кодты көшіру','copySheetKey()','copy','btn')+'<button type="button" class="btn primary">Сақтадым · Тіркелуді аяқтау</button>')+'<small class="localHint">Код жоғалса, мектеп арқылы әдіскерге хабарлас. Аты-жөнің осы қойынды жабылғанға дейін ғана көрінеді.</small>');
  dlg.querySelector('.primary').onclick=finish
 }
@@ -75,19 +76,19 @@ async function enterSheet({key,name='',profile}){
   if(profile)await requestSheet('register',profile,key);
   const data=await requestSheet('load',{},key);
   saveSession({key,name});resetFilters();applySheet(data);loadState();
-  goTo(me.role==='teacher'?'staff':me.role==='admin'?'admin':'profile');flush()
+  activity=Date.now();goTo(me.role==='teacher'?'staff':me.role==='admin'?'admin':'profile');flush()
  }catch(e){note(e.message==='auth'?'Код табылмады. Жеке кодыңызды тексеріңіз.':'Кіру мүмкін болмады. Кодты сақтап, интернетті тексеріп, қайталаңыз.')}
  finally{waiting=false;active.disabled=false;active.textContent=label}
 }
 function sheetIdentity(){
  if(!sheetMode||!onlineUser)return '';
- return sp+panel('<h3>'+esc(db.me.name)+'</h3><p>'+(me.role==='pending'?'Әдіскерге осы белгіні хабарлаңыз. Мақұлдағаннан кейін «Жаңарту» батырмасын басыңыз.':me.role==='student'?'Мұғалімге осы белгіңді айт. Жеке кіру кодыңды көрсетпе.':'Google Sheets')+'</p>'+syncLabel()+sp+btn('Кабинетті құлыптау','lockProfile()','lock','btn small')+btn('Деректер тәртібі',"goTo('privacy')",'','text')+(me.role!=='admin'?sp+btn('Аты-жөнін енгізу немесе түзету','changeDisplayName()','pen-line','btn small'):'')+ (me.role==='student'&&!me.class_id?sp+btn('Мектеп пен әріпті түзету','correctSchool()','pen-line','btn small'):''))
+ return sp+panel('<h3>'+esc(db.me.name)+'</h3><p>'+(me.role==='pending'?'Әдіскерге осы белгіні хабарлаңыз. Мақұлдағаннан кейін «Жаңарту» батырмасын басыңыз.':me.role==='student'?'Мұғалімге осы белгіңді айт. Жеке кіру кодыңды көрсетпе.':'Google Sheets')+'</p>'+syncLabel()+sp+btn('Кабинетті құлыптау','lockProfile()','lock','btn small')+btn('Деректер тәртібі',"goTo('privacy')",'','text')+(me.role!=='admin'?sp+btn('Аты-жөнін енгізу немесе түзету','changeDisplayName()','pen-line','btn small'):'')+ (me.role==='student'&&!me.class_id&&mayLearn()?sp+btn('Мектеп пен әріпті түзету','correctSchool()','pen-line','btn small'):''))
 }
 function correctSchool(){modal('Мектеп пен сынып',form(classFields(me.letter)+schoolChooser(me.school_id),'fixSchool'))}
 function fixSchool(p){change('profile',{school_id:p.school,letter:p.letter})}
 function sheetSettings(){
  if(remote&&!sheetMode)return '<p>Supabase бапталған.</p>';
- return '<h3>Google Sheets</h3><p>'+(sheetMode?'Ортақ база таңдалды. Қонақтың жұмысы осы құрылғыда қалады.':'Қазір нәтижелер осы браузерде сақталады. Ортақ база үшін Apps Script веб-мекенжайын қосыңыз.')+'</p>'+
+ return '<h3>Google Sheets</h3><p>'+(sheetMode?'Ортақ база таңдалды. Тапсырмаға кіру үшін интернет қажет.':'Қазір нәтижелер осы браузерде сақталады. Ортақ база үшін Apps Script веб-мекенжайын қосыңыз.')+'</p>'+
  (sheetMode?btn('Байланысты тексеру','testConnection()','refresh-cw','btn'):'')+
  (!CONFIG.sheetsUrl&&!onlineUser?sp+form(input('url','Apps Script веб-мекенжайы',sheetUrl||'','url','required maxlength="300" placeholder="https://script.google.com/macros/s/…/exec"')+'<small>Тек өз жобаңыздың сілтемесін енгізіңіз. Осы браузерге ғана қолданылады. Барлығына қосу жолы README.md файлында берілген.</small>','setSheet','Тексеру және қосу')+(sheetMode?btn('Жергілікті режимге оралу','clearSheet()','','text'):''):'')+line
 }
