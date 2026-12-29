@@ -37,7 +37,9 @@ async function sendSheet(op,body,url){
  }finally{clearTimeout(timer)}
 }
 function applySheet(response){
- db={...fresh(),...response};if(response.schools)write('directory',response.schools.map(({id,name})=>({id,name})));me={...db.me,name:sheetSession?.name||db.me.name};onlineUser=true
+ db={...fresh(),...response};if(response.schools)write('directory',response.schools.map(({id,name})=>({id,name})));
+ if(db.me?.role==='admin'&&db.me.id==='bb-owner')db.me={...db.me,name:author};
+ me={...db.me,name:sheetSession?.name||db.me.name};onlineUser=true
 }
 async function refreshSheet(){
  const current=sheetSession;
