@@ -44,10 +44,10 @@ function resetCodeForm(){
 }
 async function rotateAccess(p){
  if(me.role!=='admin'||!p.checked||waiting)return;
- let newKey=crypto.randomUUID().replaceAll('-',''),who=db.users.find(u=>u.id===p.id);
+ const who=db.users.find(u=>u.id===p.id);
  if(!who||!confirm(who.name+' үшін ескі кодты ауыстыру керек пе?'))return;
  waiting=true;
- try{await api('renew',{id:p.id,newKey});if(me.role==='admin')modal('Жеке код · '+esc(who.name),'<p>Тек иесіне жеке беріңіз. Қайта көрсетілмейді.</p><div class="myKey">'+newKey+'</div>'+btn('Көшіру','copySheetKey()','copy'))}
+ try{const {pin:newKey}=await api('renew',{id:p.id});if(!/^[0-9]{8}$/.test(newKey))throw Error('setup');if(me.role==='admin')modal('Жеке код · '+esc(who.name),'<p>Тек иесіне жеке беріңіз. Қайта көрсетілмейді.</p><div class="myKey">'+newKey+'</div>'+btn('Көшіру','copySheetKey()','copy'))}
  catch{note('Кодтың өзгеруі расталмады. Байланысты тексеріңіз.')}finally{waiting=false}
 }
 async function moreHistory(){

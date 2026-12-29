@@ -7,6 +7,7 @@ try{if(sheetMode)sheetSession=JSON.parse(sessionStorage.getItem(sessionName))}ca
 function saveSession(s){
  const prev=sheetSession?.key;
  if(prev?.startsWith('bb8.')&&prev!==s?.key)requestSheet('ownerLogout',{},prev).catch(()=>{});
+ if(prev?.startsWith('user8.')&&prev!==s?.key)requestSheet('memberLogout',{},prev).catch(()=>{});
  sheetSession=s;
  try{if(!s)sessionStorage.removeItem(sessionName);else sessionStorage.setItem(sessionName,JSON.stringify(s))}catch{}
 }
@@ -19,7 +20,7 @@ async function requestSheet(op,p={},key=sheetSession?.key,url=sheetUrl){
  try{return await sendSheet(op,body,url)}
  catch(e){
   const transient=['busy','server','network'].includes(e.message)||['TypeError','AbortError','SyntaxError'].includes(e.name);
-  if(!transient||!['load','ping','register','result'].includes(op)||!navigator.onLine)throw e;
+  if(!transient||!['load','ping','registerPin','result'].includes(op)||!navigator.onLine)throw e;
   for(let n=0;n<(op==='result'?3:1);n++){
    await new Promise(resolve=>setTimeout(resolve,(750+Math.random()*1500)*2**n));
    try{return await sendSheet(op,body,url)}catch(err){if(!['busy','server','network'].includes(err.message)&&!['TypeError','AbortError','SyntaxError'].includes(err.name)||!navigator.onLine||n===2||op!=='result')throw err}
@@ -44,75 +45,107 @@ function applySheet(response){
  me={...db.me,name:sheetSession?.name||db.me.name};onlineUser=true
 }
 async function refreshSheet(){
+ if(/^[0-9a-f]{32}$/.test(sheetSession?.key||''))saveSession(null);
  const current=sheetSession;
  if(!current){db=fresh();db.schools=includeDistrictSchools(read('directory',[]));me=guest;onlineUser=false}
  else{const data=await requestSheet('load');if(current!==sheetSession)return;applySheet(data)}
  loadState()
 }
 function sheetLogin(role='student',signup=true){
- const admin=role==='admin';
- if(admin)signup=false;if(signup)refreshSchools();
- const intro=signup?'Оқушы тіркелген соң мұғалім берген сынып кодын енгізеді. Аты-жөнің осы бетте ғана көрінеді. Google кестесіне жеке белгің, мектеп, сынып және нәтижелер жазылады.':admin?'Кодты қатарынан 5 рет қате енгізсеңіз, әдіскер кабинетіне кіру 15 минутқа бұғатталады.':'Оқушы мен мұғалімге 32 таңбалы жеке код, әдіскерге 8 цифр қажет. Сынып коды бұл жерге жарамайды.';
- const fields=signup?enrollFields(role):admin?
-  input('key','Әдіскердің жеке коды','','password','required inputmode="numeric" autocomplete="off" maxlength="8" pattern="[0-9]{8}" placeholder="8 цифр"')+'<input type="hidden" name="owner" value="yes">':
-  input('key','Жеке кіру коды','','password','required autocomplete="off" maxlength="64" placeholder="32 таңбалы код немесе әдіскердің 8 цифры"');
- const choice=admin?btn('Оқушы немесе мұғалім ретінде кіру',"sheetLogin('student',false)",'user-round','text'):btn(signup?'Жеке кодым бар · Кіру':'Жаңа профиль ашу',"sheetLogin('"+role+"',"+!signup+")",'user-round','text');
- const help=signup?permissionBox():(admin?'':lostKeyInfo())+'<p id="loginFeedback" role="alert" hidden></p>';
- modal(signup?'Тіркелу':admin?'Әдіскер кабинетіне кіру':'Жеке кодпен кіру',group(choice)+sp+form(fields+'<small>'+intro+'</small>'+help,signup?'registerSheet':'enterSheet',signup?'Тіркелу':'Кіру'))
+ const admin=role==='admin',exchange=role==='exchange';
+ if(admin||exchange)signup=false;
+ if(signup)refreshSchools();
+ const intro=signup?'Оқушы тіркелген соң мұғалім берген сынып кодын енгізеді. Аты-жөнің осы бетте ғана көрінеді. Google кестесіне жеке белгің, мектеп, сынып және нәтижелер жазылады.':admin?'Кодты қатарынан 5 рет қате енгізсеңіз, әдіскер кабинетіне кіру 15 минутқа бұғатталады.':exchange?'Бұрынғы 32 таңбалы жеке кодыңызды енгізіңіз. Жаңа кодпен кірген соң ескі код жарамсыз болады. Сыныбыңыз бен нәтижелеріңіз сақталады.':'Оқушы немесе мұғалім ретінде 8 цифрлық жеке кодпен кіріңіз. Сыныпқа қосылу коды бөлек.';
+ const fields=signup?enrollFields(role):exchange?
+  input('key','Бұрынғы жеке код','','password','required autocomplete="off" maxlength="64" placeholder="32 таңбалы код"'):
+  input('key',admin?'Әдіскердің жеке коды':'Жеке кіру коды','','password','required inputmode="numeric" autocomplete="off" maxlength="8" pattern="[0-9]{8}" placeholder="8 цифр"')+(admin?'<input type="hidden" name="owner" value="yes">':'');
+ const link=(title,kind,create=false)=>btn(title,"sheetLogin('"+kind+"',"+create+")",'user-round','text');
+ const choice=admin||exchange?link('Оқушы немесе мұғалім ретінде кіру','student'):signup?link('Жеке кодым бар · Кіру',role):link('Жаңа профиль ашу',role,true);
+ const help=signup?permissionBox():admin?'':lostKeyInfo();
+ const extra=signup||admin||exchange?'':sp+group(link('Ескі кодты ауыстыру','exchange')+link('Әдіскер ретінде кіру','admin'),'flex');
+ modal(signup?'Тіркелу':admin?'Әдіскер кабинетіне кіру':exchange?'Ескі кодты ауыстыру':'Жеке кодпен кіру',group(choice)+sp+form(fields+'<small>'+intro+'</small>'+help+'<p id="loginFeedback" role="alert" hidden></p>',signup?'registerSheet':exchange?'exchangeKey':'enterSheet',signup?'Тіркелу':exchange?'Жаңа кодты алу':'Кіру')+extra)
 }
 function loginFeedback(text){
  const block=dlg.querySelector('#loginFeedback');
  if(!block)return note(text);
  block.hidden=false;block.textContent=text;
 }
+function deviceForPin(){
+ let id;
+ try{id=localStorage.getItem('bb4.device');if(!id){id=crypto.randomUUID();localStorage.setItem('bb4.device',id)}}catch{}
+ return id||'private'
+}
+function authFailure(e){
+ if(e.message==='locked'||e.message==='memberLocked'){
+  const seconds=Math.max(1,Math.min(900,Number(e.seconds)||900));
+  return loginFeedback((e.message==='locked'?'Әдіскер кабинетіне':'Осы құрылғыдан')+' кіру 5 қатеден кейін 15 минутқа бұғатталды. '+Math.floor(seconds/60)+' мин '+seconds%60+' с кейін қайта көріңіз.')
+ }
+ if(e.message==='pin'||e.message==='memberCode')return loginFeedback((e.message==='pin'?'Әдіскер коды қате.':'Жеке код жарамсыз. Кодты тексеріңіз.')+' Қалған әрекет саны — '+e.remaining+'.');
+ if(e.message==='slow')return loginFeedback('Өтініш көп. Бір минуттан кейін қайталаңыз.');
+ loginFeedback(e.message==='auth'?'Жеке код жарамсыз. Қайта кіріңіз.':'Байланысты тексеріп, қайталаңыз.')
+}
+async function withSignIn(action){
+ if(waiting)return;
+ const active=dlg.querySelector('.primary'),label=active.textContent;
+ const current=()=>dlg.open&&active.isConnected;
+ waiting=true;
+ const feedback=dlg.querySelector('#loginFeedback');
+ if(feedback)feedback.hidden=true;
+ active.disabled=true;active.textContent='Байланыс орнатылуда…';
+ const closeGuard=e=>e.preventDefault();
+ dlg.addEventListener('cancel',closeGuard);
+ const buttons=Array.from(dlg.querySelectorAll('button:not(:disabled)'));
+ buttons.forEach(b=>b.disabled=true);
+ try{await action(current)}
+ catch(e){if(current())authFailure(e)}
+ finally{waiting=false;active.disabled=false;active.textContent=label;buttons.forEach(b=>b.disabled=false);dlg.removeEventListener('cancel',closeGuard)}
+}
+function presentPin(pin,name,registered){
+ if(!/^[0-9]{8}$/.test(pin))throw Error('setup');
+ modal('Жеке кіру коды','<p>8 цифрды жеке сақтап алыңыз. Келесі жолы осы кодпен кіресіз. Оны басқа адамға бермеңіз.</p><div class="myKey">'+pin+'</div>'+sp+group(btn('Кодты көшіру','copySheetKey()','copy','btn')+'<button type="button" class="btn primary">'+(registered?'Сақтадым · Тіркелуді аяқтау':'Сақтадым · Кіру')+'</button>')+'<small>Бұл код сыныпқа қосылуға арналмаған. Код жоғалса, мектеп арқылы әдіскерге хабарласыңыз.</small><p id="loginFeedback" role="alert" hidden></p>');
+ dlg.querySelector('.primary').onclick=()=>enterSheet({key:pin,name})
+}
 function registerSheet(p){
  if(waiting)return;
- const data=checkRegistration(p);if(!data||!['student','teacher'].includes(data.role))return;if(!p.permission)return note('Тіркелу шарттарымен танысыңыз.');
- const key=Array.from(crypto.getRandomValues(new Uint8Array(16)),v=>v.toString(16).padStart(2,'0')).join('');
+ const data=checkRegistration(p);if(!data||!['student','teacher'].includes(data.role))return;
+ if(!p.permission)return note('Тіркелу шарттарымен танысыңыз.');
  const {name,...profile}=data;
- const finish=()=>enterSheet({key,name,profile});
- modal('Жеке кіру коды',`<p>Кодты жеке сақтап ал. Оны басқа адамға берме. Келесі жолы осы кодпен кіресің. Бұл код сыныпқа қосылуға арналмаған.</p>
- <div class="myKey">${key}</div>`+sp+group(btn('Кодты көшіру','copySheetKey()','copy','btn')+'<button type="button" class="btn primary">Сақтадым · Тіркелуді аяқтау</button>')+'<small class="localHint">Код жоғалса, мектеп арқылы әдіскерге хабарлас. Аты-жөнің осы қойынды жабылғанға дейін ғана көрінеді.</small>');
- dlg.querySelector('.primary').onclick=finish
+ const f=dlg.querySelector('form');
+ const attrs=JSON.stringify(profile);
+ if(f.dataset.attrs!==attrs){f.dataset.attrs=attrs;f.dataset.requestId=crypto.randomUUID().replaceAll('-','')}
+ return withSignIn(async current=>{
+  const r=await requestSheet('registerPin',profile,f.dataset.requestId);
+  if(current())presentPin(r.pin,name,true)
+ })
+}
+function exchangeKey({key}){
+ key=key.toLowerCase().replace(/[\s-]/g,'');
+ if(!/^[0-9a-f]{32}$/.test(key))return loginFeedback('Бұрынғы 32 таңбалы жеке кодыңызды енгізіңіз.');
+ return withSignIn(async current=>{
+  const r=await requestSheet('exchangePin',{device:deviceForPin()},key);
+  if(current())presentPin(r.pin,'',false)
+ })
 }
 async function copySheetKey(){
  let el=dlg.querySelector('.myKey');
  try{await navigator.clipboard.writeText(el.textContent);note('Код көшірілді.')}
  catch{window.getSelection().selectAllChildren(el);note('Белгіленген кодты көшіріп алыңыз.')}
 }
-async function enterSheet({key,name='',profile,owner}){
- if(waiting)return;
- key=key.trim().toLowerCase();
- const byPin=!profile&&/^[0-9]{8}$/.test(key);
- if(owner==='yes'&&!byPin)return loginFeedback('Әдіскердің коды 8 цифрдан тұрады.');
- if(!byPin)key=key.replace(/[\s-]/g,'');
- if(!byPin&&!/^[a-f0-9]{32}$/.test(key))return loginFeedback('32 таңбалы жеке код немесе әдіскердің 8 цифрлық кодын енгізіңіз.');
- waiting=true;
- const active=dlg.querySelector('.primary'),label=active.textContent;
- const feedback=dlg.querySelector('#loginFeedback');
- if(feedback)feedback.hidden=true;
- active.disabled=true;active.textContent='Байланыс орнатылуда…';
- try{
-  if(profile)await requestSheet('register',profile,key);
-  if(byPin){
-   const response=await requestSheet('ownerPin',{},key);
-   key=response?.token;
-   if(!/^bb8\.[0-9a-f]{32}$/.test(key||''))throw Error('auth');
-   if(!dlg.open||!active.isConnected){requestSheet('ownerLogout',{},key).catch(()=>{});return}
-  }
-  const data=await requestSheet('load',{},key);
-  if(byPin&&(!dlg.open||!active.isConnected)){requestSheet('ownerLogout',{},key).catch(()=>{});return}
-  saveSession({key,name});resetFilters();applySheet(data);loadState();
+function enterSheet({key,name='',owner}){
+ key=key.trim();
+ if(!/^[0-9]{8}$/.test(key))return loginFeedback('Жеке код 8 цифрдан тұрады.');
+ const admin=owner==='yes';
+ return withSignIn(async current=>{
+  const response=await requestSheet(admin?'ownerPin':'memberPin',admin?{}:{device:deviceForPin()},key);
+  const token=response?.token;
+  if(!(admin?/^bb8\.[0-9a-f]{32}$/:/^user8\.[0-9a-f]{32}$/).test(token||''))throw Error('auth');
+  const discard=()=>requestSheet(admin?'ownerLogout':'memberLogout',{},token).catch(()=>{});
+  if(!current())return discard();
+  const data=await requestSheet('load',{},token);
+  if(!current())return discard();
+  saveSession({key:token,name});resetFilters();applySheet(data);loadState();
   activity=Date.now();goTo(me.role==='teacher'?'staff':me.role==='admin'?'admin':'profile');flush()
- }catch(e){
-  if(!active.isConnected||!dlg.open)return;
-  if(byPin&&dlg.querySelector('input[name=key]'))dlg.querySelector('input[name=key]').value='';
-  if(e.message==='locked'){
-   const seconds=Math.max(1,Math.min(900,Number(e.seconds)||900));
-   loginFeedback('Код қатарынан 5 рет қате енгізілді. Әдіскер кабинетіне кіру 15 минутқа бұғатталды. '+Math.floor(seconds/60)+' мин '+seconds%60+' с кейін қайта көріңіз.')
-  }else if(e.message==='pin')loginFeedback('Әдіскер коды қате. Қалған әрекет саны — '+e.remaining+'.');
-  else loginFeedback(e.message==='auth'?'Код табылмады. Жеке кодыңызды тексеріңіз.':'Кіру мүмкін болмады. Интернетті тексеріп, қайталаңыз.')
- }finally{waiting=false;active.disabled=false;active.textContent=label}
+ })
 }
 function sheetIdentity(){
  if(!sheetMode||!onlineUser)return '';
