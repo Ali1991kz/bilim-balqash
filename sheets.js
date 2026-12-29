@@ -5,6 +5,8 @@ const sessionName='bb4.session.'+sheetUrl;
 let sheetSession=null;
 try{if(sheetMode)sheetSession=JSON.parse(sessionStorage.getItem(sessionName))}catch{}
 function saveSession(s){
+ const prev=sheetSession?.key;
+ if(prev?.startsWith('bb8.')&&prev!==s?.key)requestSheet('ownerLogout',{},prev).catch(()=>{});
  sheetSession=s;
  try{if(!s)sessionStorage.removeItem(sessionName);else sessionStorage.setItem(sessionName,JSON.stringify(s))}catch{}
 }
@@ -31,7 +33,7 @@ async function sendSheet(op,body,url){
   if(!res.ok)throw Error('network');
   const r=await res.json();
   if(op==='ping'){if(r.app!=='BILIM-BALQASH'||!r.ready||r.version!==1||!(r.release>=3))throw Error('setup');return true}
-  if(!r.ok)throw Error(r.error||'server');
+  if(!r.ok)throw Object.assign(Error(r.error||'server'),{remaining:r.remaining,seconds:r.seconds});
   if(op==='load'&&!JSON.parse(body).p.before&&!(r.data?.release>=3))throw Error('setup');
   return r.data||r
  }finally{clearTimeout(timer)}
@@ -48,10 +50,20 @@ async function refreshSheet(){
  loadState()
 }
 function sheetLogin(role='student',signup=true){
- if(role==='admin')signup=false;if(signup)refreshSchools();
- const intro=signup?'Оқушы тіркелген соң мұғалім берген сынып кодын енгізеді. Аты-жөнің осы бетте ғана көрінеді. Google кестесіне жеке белгің, мектеп, сынып және нәтижелер жазылады.':'Тіркелгенде сақтаған жеке кодыңызды енгізіңіз. Сынып коды бұл жерге жарамайды.';
- const fields=signup?enrollFields(role):input('key','Жеке кіру коды','','password','required autocomplete="off" maxlength="64" placeholder="32 таңбалы код"');
- modal(signup?'Тіркелу':'Жеке кодпен кіру',group(btn(signup?'Жеке кодым бар · Кіру':'Жаңа профиль ашу',`sheetLogin('${role==='admin'?'student':role}',${!signup})`,'user-round','text'))+sp+form(fields+'<small>'+intro+'</small>'+(signup?permissionBox():lostKeyInfo()),signup?'registerSheet':'enterSheet',signup?'Тіркелу':'Кіру'))
+ const admin=role==='admin';
+ if(admin)signup=false;if(signup)refreshSchools();
+ const intro=signup?'Оқушы тіркелген соң мұғалім берген сынып кодын енгізеді. Аты-жөнің осы бетте ғана көрінеді. Google кестесіне жеке белгің, мектеп, сынып және нәтижелер жазылады.':admin?'Кодты қатарынан 5 рет қате енгізсеңіз, әдіскер кабинетіне кіру 15 минутқа бұғатталады.':'Оқушы мен мұғалімге 32 таңбалы жеке код, әдіскерге 8 цифр қажет. Сынып коды бұл жерге жарамайды.';
+ const fields=signup?enrollFields(role):admin?
+  input('key','Әдіскердің жеке коды','','password','required inputmode="numeric" autocomplete="off" maxlength="8" pattern="[0-9]{8}" placeholder="8 цифр"')+'<input type="hidden" name="owner" value="yes">':
+  input('key','Жеке кіру коды','','password','required autocomplete="off" maxlength="64" placeholder="32 таңбалы код немесе әдіскердің 8 цифры"');
+ const choice=admin?btn('Оқушы немесе мұғалім ретінде кіру',"sheetLogin('student',false)",'user-round','text'):btn(signup?'Жеке кодым бар · Кіру':'Жаңа профиль ашу',"sheetLogin('"+role+"',"+!signup+")",'user-round','text');
+ const help=signup?permissionBox():(admin?'':lostKeyInfo())+'<p id="loginFeedback" role="alert" hidden></p>';
+ modal(signup?'Тіркелу':admin?'Әдіскер кабинетіне кіру':'Жеке кодпен кіру',group(choice)+sp+form(fields+'<small>'+intro+'</small>'+help,signup?'registerSheet':'enterSheet',signup?'Тіркелу':'Кіру'))
+}
+function loginFeedback(text){
+ const block=dlg.querySelector('#loginFeedback');
+ if(!block)return note(text);
+ block.hidden=false;block.textContent=text;
 }
 function registerSheet(p){
  if(waiting)return;
@@ -68,19 +80,39 @@ async function copySheetKey(){
  try{await navigator.clipboard.writeText(el.textContent);note('Код көшірілді.')}
  catch{window.getSelection().selectAllChildren(el);note('Белгіленген кодты көшіріп алыңыз.')}
 }
-async function enterSheet({key,name='',profile}){
- key=key.toLowerCase().replace(/[\s-]/g,'');
- if(waiting)return;if(!/^[a-f0-9]{32}$/.test(key))return note('32 таңбалы жеке код қажет.');
+async function enterSheet({key,name='',profile,owner}){
+ if(waiting)return;
+ key=key.trim().toLowerCase();
+ const byPin=!profile&&/^[0-9]{8}$/.test(key);
+ if(owner==='yes'&&!byPin)return loginFeedback('Әдіскердің коды 8 цифрдан тұрады.');
+ if(!byPin)key=key.replace(/[\s-]/g,'');
+ if(!byPin&&!/^[a-f0-9]{32}$/.test(key))return loginFeedback('32 таңбалы жеке код немесе әдіскердің 8 цифрлық кодын енгізіңіз.');
  waiting=true;
  const active=dlg.querySelector('.primary'),label=active.textContent;
+ const feedback=dlg.querySelector('#loginFeedback');
+ if(feedback)feedback.hidden=true;
  active.disabled=true;active.textContent='Байланыс орнатылуда…';
  try{
   if(profile)await requestSheet('register',profile,key);
+  if(byPin){
+   const response=await requestSheet('ownerPin',{},key);
+   key=response?.token;
+   if(!/^bb8\.[0-9a-f]{32}$/.test(key||''))throw Error('auth');
+   if(!dlg.open||!active.isConnected){requestSheet('ownerLogout',{},key).catch(()=>{});return}
+  }
   const data=await requestSheet('load',{},key);
+  if(byPin&&(!dlg.open||!active.isConnected)){requestSheet('ownerLogout',{},key).catch(()=>{});return}
   saveSession({key,name});resetFilters();applySheet(data);loadState();
   activity=Date.now();goTo(me.role==='teacher'?'staff':me.role==='admin'?'admin':'profile');flush()
- }catch(e){note(e.message==='auth'?'Код табылмады. Жеке кодыңызды тексеріңіз.':'Кіру мүмкін болмады. Кодты сақтап, интернетті тексеріп, қайталаңыз.')}
- finally{waiting=false;active.disabled=false;active.textContent=label}
+ }catch(e){
+  if(!active.isConnected||!dlg.open)return;
+  if(byPin&&dlg.querySelector('input[name=key]'))dlg.querySelector('input[name=key]').value='';
+  if(e.message==='locked'){
+   const seconds=Math.max(1,Math.min(900,Number(e.seconds)||900));
+   loginFeedback('Код қатарынан 5 рет қате енгізілді. Әдіскер кабинетіне кіру 15 минутқа бұғатталды. '+Math.floor(seconds/60)+' мин '+seconds%60+' с кейін қайта көріңіз.')
+  }else if(e.message==='pin')loginFeedback('Әдіскер коды қате. Қалған әрекет саны — '+e.remaining+'.');
+  else loginFeedback(e.message==='auth'?'Код табылмады. Жеке кодыңызды тексеріңіз.':'Кіру мүмкін болмады. Интернетті тексеріп, қайталаңыз.')
+ }finally{waiting=false;active.disabled=false;active.textContent=label}
 }
 function sheetIdentity(){
  if(!sheetMode||!onlineUser)return '';
